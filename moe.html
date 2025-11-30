@@ -1,0 +1,439 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8" />
+    <title>MoE Dashboard (Real Data 2023)</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+    <script src="https://cdn.plot.ly/plotly-2.26.0.min.js"></script>
+    <script src="https://unpkg.com/@phosphor-icons/web"></script>
+
+    <style>
+        :root { 
+            --udise-blue: #0b3477; 
+            --bg-color: #f9f9f9;
+            --chart-bg: #fffbf3;
+            --btn-active: #0b3477;
+            --btn-inactive: #f0e6d2;
+            --text-dark: #333;
+            --card-cream: #fbf7ed;
+        }
+        
+        body { margin: 0; font-family: "Segoe UI", Roboto, Helvetica, Arial, sans-serif; font-size: 13px; background: var(--bg-color); height: 100vh; overflow: hidden; }
+        
+        /* --- MAIN LAYOUT (65% Map, 35% Charts) --- */
+        .app-container { 
+            display: grid; 
+            grid-template-columns: 65% 35%; 
+            height: 100vh; 
+            width: 100vw;
+        }
+
+        /* --- LEFT PANEL: MAP --- */
+        .map-sidebar { 
+            position: relative; 
+            height: 100%; 
+            border-right: 1px solid #ddd;
+            background: #eef2f5; 
+            padding: 15px; 
+            box-sizing: border-box;
+            display: flex; flex-direction: column;
+        }
+
+        .map-frame-container {
+            flex-grow: 1; position: relative; border-radius: 16px; border: 5px solid #fff; 
+            box-shadow: 0 10px 25px rgba(0,0,0,0.15); overflow: hidden; background: #fff;
+        }
+        
+        #map { height: 100%; width: 100%; z-index: 1; }
+
+        /* Internal Map Controls */
+        .map-overlay-right {
+            position: absolute; top: 15px; right: 15px; z-index: 1000;
+            background: rgba(255,255,255,0.95); padding: 12px; border-radius: 8px;
+            box-shadow: 0 4px 12px rgba(0,0,0,0.15); width: 160px; max-height: 80vh;
+            overflow-y: auto; border: 1px solid #e0e0e0;
+        }
+        .filter-section { margin-bottom: 12px; border-bottom: 1px solid #eee; padding-bottom: 8px; }
+        .filter-label { font-weight: 700; font-size: 11px; color: var(--udise-blue); margin-bottom: 5px; display: block; text-transform: uppercase; }
+        .compact-select { width: 100%; font-size: 11px; padding: 4px; border: 1px solid #ccc; border-radius: 4px; }
+        .checkbox-list { display: flex; flex-direction: column; gap: 4px; }
+        .checkbox-item { display: flex; align-items: center; gap: 6px; cursor: pointer; font-size: 11px; color: #444; }
+        .checkbox-item input { accent-color: var(--udise-blue); cursor: pointer; }
+        
+        .close-map-btn { position: absolute; top: 15px; left: 15px; z-index: 1000; background: white; padding: 6px 12px; border-radius: 4px; box-shadow: 0 2px 5px rgba(0,0,0,0.1); font-weight: 600; cursor: pointer; border: 1px solid #ccc; font-size: 11px; }
+
+        /* Map Legend */
+        .map-legend-bottom {
+            position: absolute; bottom: 20px; left: 20px; z-index: 1000;
+            background: rgba(255,255,255,0.9); padding: 8px 15px; border-radius: 4px;
+            display: flex; gap: 10px; font-size: 11px; box-shadow: 0 1px 4px rgba(0,0,0,0.2);
+        }
+        .legend-item { display: flex; align-items: center; gap: 4px; }
+        .color-box { width: 12px; height: 12px; display: inline-block; border-radius: 2px; }
+
+        /* --- RIGHT PANEL: CONTENT --- */
+        .content-area { 
+            height: 100%; overflow-y: auto; padding: 15px 20px; 
+            box-sizing: border-box; background-color: #fff;
+        }
+
+        .top-bar { display: flex; justify-content: space-between; align-items: center; margin-bottom: 15px; }
+        .dashboard-title h1 { margin: 0; font-size: 20px; color: #000; font-weight: 700; }
+        .dashboard-title span { font-size: 12px; color: #666; font-weight: 400; }
+        
+        .global-filter select { padding: 5px 12px; border-radius: 15px; border: 1px solid #ccc; background: var(--udise-blue); color: white; font-weight: 600; cursor: pointer; font-size: 11px; }
+        .back-nav a { text-decoration: none; color: #666; font-size: 11px; font-weight: 600; padding: 4px 8px; background: #eee; border-radius: 4px;}
+
+        /* KPI Container */
+        .kpi-blue-container {
+            background-color: var(--udise-blue); border-radius: 12px; padding: 15px; color: white;
+            display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 10px; margin-bottom: 20px;
+            box-shadow: 0 4px 10px rgba(11, 52, 119, 0.2);
+        }
+        .kpi-column { border-right: 1px solid rgba(255,255,255,0.2); padding-right: 8px; }
+        .kpi-column:last-child { border-right: none; }
+        .kpi-label { font-size: 11px; opacity: 0.8; margin-bottom: 2px; }
+        .kpi-big-value { font-size: 22px; font-weight: 700; margin-bottom: 5px; }
+        .kpi-sub-metrics { display: flex; flex-direction: column; gap: 4px; font-size: 11px; }
+        .sub-metric { display: flex; justify-content: space-between; border-bottom: 1px solid rgba(255,255,255,0.1); }
+
+        /* Chart Cards */
+        .charts-stack { display: flex; flex-direction: column; gap: 20px; padding-bottom: 40px; }
+        .chart-card {
+            background-color: var(--chart-bg); border-radius: 12px; padding: 15px;
+            box-shadow: 0 2px 6px rgba(0,0,0,0.05); display: flex; flex-direction: column; min-height: 380px; 
+        }
+        .chart-card h3 { margin: 0 0 10px 0; font-size: 15px; color: #000; font-weight: 700; border-left: 4px solid var(--udise-blue); padding-left: 8px; }
+
+        /* Toggles */
+        .toggle-container { margin-bottom: 10px; }
+        .toggle-group { display: flex; gap: 6px; flex-wrap: wrap; }
+        .chart-btn {
+            border: none; padding: 6px 12px; border-radius: 15px; font-size: 11px; font-weight: 600;
+            cursor: pointer; background-color: var(--btn-inactive); color: #555; transition: all 0.2s; white-space: nowrap; flex-grow: 1;
+        }
+        .chart-btn.active { background-color: var(--btn-active); color: white; }
+        .chart-btn:hover { opacity: 0.9; }
+
+        .plot-container { flex-grow: 1; width: 100%; min-height: 280px; }
+
+    </style>
+</head>
+<body>
+
+    <div class="app-container">
+        
+        <!-- LEFT: MAP (65%) -->
+        <div class="map-sidebar">
+            <div class="map-frame-container">
+                <!-- <div class="close-map-btn">✕ Close Map</div> -->
+                
+                <!-- Internal Map Controls (RESTORED GENDER FILTERS) -->
+                <div class="map-overlay-right">
+                    
+                    <!-- 1. Indicator -->
+                    <div class="filter-section">
+                        <span class="filter-label">Map Indicator</span>
+                        <select id="indicatorSelect" class="compact-select" onchange="updateMapVisuals()">
+                            <option value="enrollment">Gross Enrollment</option>
+                            <option value="schools">Number of Schools</option>
+                            <option value="teachers">PTR Ratio</option>
+                        </select>
+                    </div>
+
+                    <!-- 2. Gender (Restored) -->
+                    <div class="filter-section">
+                        <span class="filter-label">Gender</span>
+                        <div class="checkbox-list">
+                            <label class="checkbox-item"><input type="checkbox" name="gender" value="Total" checked onchange="updateMapVisuals()"> Total</label>
+                            <label class="checkbox-item"><input type="checkbox" name="gender" value="Female" onchange="updateMapVisuals()"> Female</label>
+                            <label class="checkbox-item"><input type="checkbox" name="gender" value="Male" onchange="updateMapVisuals()"> Male</label>
+                        </div>
+                    </div>
+
+                    <!-- 3. Provinces -->
+                    <div class="filter-section">
+                        <span class="filter-label">Province</span>
+                        <div class="checkbox-list" style="max-height: 250px; overflow-y:auto;">
+                            <label class="checkbox-item"><input type="checkbox" class="prov-cb" checked onchange="updateMapVisuals()"> Kabul</label>
+                            <label class="checkbox-item"><input type="checkbox" class="prov-cb" checked onchange="updateMapVisuals()"> Herat</label>
+                            <label class="checkbox-item"><input type="checkbox" class="prov-cb" checked onchange="updateMapVisuals()"> Balkh</label>
+                            <label class="checkbox-item"><input type="checkbox" class="prov-cb" checked onchange="updateMapVisuals()"> Kandahar</label>
+                            <label class="checkbox-item"><input type="checkbox" class="prov-cb" checked onchange="updateMapVisuals()"> Nangarhar</label>
+                            <label class="checkbox-item"><input type="checkbox" class="prov-cb" onchange="updateMapVisuals()"> Bamyan</label>
+
+<label class="checkbox-item"><input type="checkbox" class="prov-cb" onchange="updateMapVisuals()"> Badakhshan</label>
+<label class="checkbox-item"><input type="checkbox" class="prov-cb" onchange="updateMapVisuals()"> Badghis</label>
+<label class="checkbox-item"><input type="checkbox" class="prov-cb" onchange="updateMapVisuals()"> Baghlan</label>
+<label class="checkbox-item"><input type="checkbox" class="prov-cb" onchange="updateMapVisuals()"> Daikondi
+</label>
+<label class="checkbox-item"><input type="checkbox" class="prov-cb" onchange="updateMapVisuals()"> Farah</label>
+<label class="checkbox-item"><input type="checkbox" class="prov-cb" onchange="updateMapVisuals()"> Faryab</label>
+<label class="checkbox-item"><input type="checkbox" class="prov-cb" onchange="updateMapVisuals()"> Ghazni</label>
+
+<label class="checkbox-item"><input type="checkbox" class="prov-cb" onchange="updateMapVisuals()"> Ghowr</label>
+<label class="checkbox-item"><input type="checkbox" class="prov-cb" onchange="updateMapVisuals()"> Helmand</label>
+<label class="checkbox-item"><input type="checkbox" class="prov-cb" onchange="updateMapVisuals()"> Jowzjan</label>
+<label class="checkbox-item"><input type="checkbox" class="prov-cb" onchange="updateMapVisuals()"> Kapisa</label>
+<label class="checkbox-item"><input type="checkbox" class="prov-cb" onchange="updateMapVisuals()"> Faryab</label>
+<label class="checkbox-item"><input type="checkbox" class="prov-cb" onchange="updateMapVisuals()"> Ghazni</label>
+<label class="checkbox-item"><input type="checkbox" class="prov-cb" onchange="updateMapVisuals()"> Konar</label>
+<label class="checkbox-item"><input type="checkbox" class="prov-cb" onchange="updateMapVisuals()"> Kondoz</label>
+<label class="checkbox-item"><input type="checkbox" class="prov-cb" onchange="updateMapVisuals()"> Laghman</label>
+
+
+                        </div>
+                    </div>
+                </div>
+
+                <div id="map"></div>
+
+                <!-- Legend -->
+                <div class="map-legend-bottom">
+                    <div class="legend-item"><span class="color-box" style="background:#e06c46"></span> Low</div>
+                    <div class="legend-item"><span class="color-box" style="background:#fceea7"></span> Medium</div>
+                    <div class="legend-item"><span class="color-box" style="background:#0b3477"></span> High</div>
+                </div>
+            </div>
+        </div>
+
+        <!-- RIGHT: CHARTS (35%) -->
+        <div class="content-area">
+            
+            <div class="top-bar">
+                <div class="back-nav"><a href="index.html">← Back to Sector Selection</a></div>
+                <div class="global-filter"><select><option>Year: 2023</option></select></div>
+            </div>
+
+            <div class="dashboard-title">
+                <h1>MoE Dashboard <span style="font-size:13px;">(General Education)</span></h1>
+                <span><strong>2023 Real Data</strong> | National Level</span>
+            </div>
+            <br>
+
+            <!-- KPI Summary -->
+            <div class="kpi-blue-container">
+                <div class="kpi-column">
+                    <div class="kpi-label">Total Schools</div>
+                    <div class="kpi-big-value">18,404</div>
+                    <div class="kpi-sub-metrics">
+                        <div class="sub-metric"><span>Gov</span> <span>15,382</span></div>
+                        <div class="sub-metric"><span>Pvt</span> <span>3,022</span></div>
+                    </div>
+                </div>
+                <div class="kpi-column">
+                    <div class="kpi-label">Total Teachers</div>
+                    <div class="kpi-big-value">251,187</div>
+                    <div class="kpi-sub-metrics">
+                        <div class="sub-metric"><span>Male</span> <span>151,948</span></div>
+                        <div class="sub-metric"><span>Female</span> <span>99,239</span></div>
+                    </div>
+                </div>
+                <div class="kpi-column">
+                    <div class="kpi-label">Total Students</div>
+                    <div class="kpi-big-value">10.94 M</div>
+                    <div class="kpi-sub-metrics">
+                        <div class="sub-metric"><span>Boys</span> <span>6.47M</span></div>
+                        <div class="sub-metric"><span>Girls</span> <span>4.47M</span></div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="charts-stack">
+                
+                <!-- CHART 1: INDICATORS -->
+                <div class="chart-card">
+                    <h3>Performance Indicators (2023)</h3>
+                    <div class="toggle-container">
+                        <div class="toggle-group" id="btn-group-ind">
+                            <button class="chart-btn active" onclick="updateIndicators('GER', this)">GER</button>
+                            <button class="chart-btn" onclick="updateIndicators('NER', this)">NER</button>
+                            <button class="chart-btn" onclick="updateIndicators('GIR', this)">GIR</button>
+                            <button class="chart-btn" onclick="updateIndicators('Completion', this)">Completion</button>
+                            <button class="chart-btn" onclick="updateIndicators('PTR', this)">PTR</button>
+                        </div>
+                    </div>
+                    <div id="chartInd" class="plot-container"></div>
+                </div>
+
+                <!-- CHART 2: STATISTICS -->
+                <div class="chart-card">
+                    <h3>Sector Statistics by Level & Gender</h3>
+                    <div class="toggle-container">
+                        <div class="toggle-group" id="btn-group-stats">
+                            <button class="chart-btn" onclick="updateStats('Schools', this)">Schools</button>
+                            <button class="chart-btn" onclick="updateStats('Teachers', this)">Teachers</button>
+                            <button class="chart-btn active" onclick="updateStats('Students', this)">Students</button>
+                        </div>
+                    </div>
+                    <div id="chartStats" class="plot-container"></div>
+                </div>
+
+                <!-- CHART 3: GENDER PARITY INDEX -->
+                <div class="chart-card">
+                    <h3>Gender Parity Index (GPI)</h3>
+                    <div style="height:5px;"></div>
+                    <div id="chartGPI" class="plot-container"></div>
+                </div>
+
+                <!-- CHART 4: NON-TEACHING STAFF RATIO -->
+                <div class="chart-card">
+                    <h3>Non-Teaching to Teaching Staff Ratio</h3>
+                    <div style="height:5px;"></div>
+                    <div id="chartStaff" class="plot-container"></div>
+                </div>
+
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // --- MAP CONFIGURATION ---
+        const map = L.map('map', {zoomControl: false}).setView([33.9391, 67.7100], 6);
+        L.tileLayer('https://{s}.basemaps.cartocdn.com/light_nolabels/{z}/{x}/{y}{r}.png').addTo(map);
+        
+        const provincesGeoJSON = { "type": "FeatureCollection", "features": [ 
+            {"type": "Feature", "properties": { "name": "Kabul", "val": 3 }, "geometry": { "type": "Polygon", "coordinates": [[[69.0,34.4],[69.4,34.4],[69.4,34.7],[69.0,34.7],[69.0,34.4]]] }},
+            {"type": "Feature", "properties": { "name": "Herat", "val": 2 }, "geometry": { "type": "Polygon", "coordinates": [[[62.0,34.0],[62.5,34.0],[62.5,34.5],[62.0,34.5],[62.0,34.0]]] }},
+            {"type": "Feature", "properties": { "name": "Balkh", "val": 2 }, "geometry": { "type": "Polygon", "coordinates": [[[66.8,36.5],[67.3,36.5],[67.3,37.0],[66.8,37.0],[66.8,36.5]]] }},
+            {"type": "Feature", "properties": { "name": "Kandahar", "val": 1 }, "geometry": { "type": "Polygon", "coordinates": [[[65.5,31.4],[66.0,31.4],[66.0,31.9],[65.5,31.9],[65.5,31.4]]] }}
+        ]};
+        
+        // Initial Layer
+        let geoJsonLayer = L.geoJSON(provincesGeoJSON, { 
+            style: { fillColor: '#0b3477', weight: 1, opacity: 1, color: '#fff', fillOpacity: 0.6 } 
+        }).addTo(map);
+
+        // Simple Visual Update for Map (Mock Logic)
+        function updateMapVisuals() {
+            // Get checked gender
+            const genders = document.querySelectorAll('input[name="gender"]:checked');
+            let color = '#0b3477'; // Default Blue (High)
+            
+            if(genders.length > 0) {
+                const val = genders[0].value;
+                if(val === 'Female') color = '#e06c46'; // Orange for Female view
+                if(val === 'Male') color = '#fceea7';   // Yellow for Male view
+            }
+
+            geoJsonLayer.eachLayer(function (layer) {
+                layer.setStyle({ fillColor: color, fillOpacity: 0.6 });
+            });
+        }
+
+        // --- CHART CONFIG ---
+        const layoutConfig = {
+            paper_bgcolor: 'rgba(0,0,0,0)', plot_bgcolor: 'rgba(0,0,0,0)',
+            margin: { t: 30, r: 10, b: 30, l: 40 }, font: { family: "Segoe UI", size: 11 }
+        };
+        const levels = ['Primary', 'Lower Sec', 'Upper Sec'];
+
+        // --- CHART 1 LOGIC (Indicators) ---
+        function updateIndicators(type, btn) {
+            document.querySelectorAll('#btn-group-ind .chart-btn').forEach(b => b.classList.remove('active'));
+            btn.classList.add('active');
+
+            let trace1, trace2, title;
+            
+            if(type === 'GER') {
+                trace1 = { x: levels, y: [136, 98, 67], name: 'Male', type: 'bar', marker: {color: '#0b3477'} };
+                trace2 = { x: levels, y: [106, 72, 29], name: 'Female', type: 'bar', marker: {color: '#e06c46'} };
+                title = 'Gross Enrollment Ratio (%)';
+            } else if (type === 'NER') {
+                trace1 = { x: levels, y: [120, 74, 50], name: 'Male', type: 'bar', marker: {color: '#0b3477'} };
+                trace2 = { x: levels, y: [94, 55, 22], name: 'Female', type: 'bar', marker: {color: '#e06c46'} };
+                title = 'Net Enrollment Ratio (%)';
+            } else if (type === 'GIR') {
+                trace1 = { x: levels, y: [149, 111, 0], name: 'Male', type: 'bar', marker: {color: '#0b3477'} };
+                trace2 = { x: levels, y: [121, 83, 0], name: 'Female', type: 'bar', marker: {color: '#e06c46'} };
+                title = 'Gross Intake Ratio (%)';
+            } else if (type === 'Completion') {
+                trace1 = { x: levels, y: [84, 81, 26], name: 'Male', type: 'bar', marker: {color: '#0b3477'} };
+                trace2 = { x: levels, y: [64, 62, 11], name: 'Female', type: 'bar', marker: {color: '#e06c46'} };
+                title = 'Completion Rate (%)';
+            } else if (type === 'PTR') {
+                trace1 = { x: levels, y: [45, 40, 35], name: 'Male', type: 'bar', marker: {color: '#0b3477'} };
+                trace2 = { x: levels, y: [47, 42, 37], name: 'Female', type: 'bar', marker: {color: '#e06c46'} };
+                title = 'Pupil Teacher Ratio';
+            }
+
+            Plotly.newPlot('chartInd', [trace1, trace2], { 
+                ...layoutConfig, title: title, barmode: 'group', legend: {orientation:'h', y:-0.15} 
+            }, {displayModeBar: false, responsive: true});
+        }
+
+        // --- CHART 2 LOGIC (Statistics) ---
+        function updateStats(type, btn) {
+            document.querySelectorAll('#btn-group-stats .chart-btn').forEach(b => b.classList.remove('active'));
+            btn.classList.add('active');
+
+            let trace1, trace2, title;
+
+            if(type === 'Students') {
+                trace1 = { x: levels, y: [4312868, 1336221, 820877], name: 'Male', type: 'bar', marker: {color: '#0b3477'} };
+                trace2 = { x: levels, y: [3200057, 937100, 335765], name: 'Female', type: 'bar', marker: {color: '#e06c46'} };
+                title = 'Enrolled Students';
+            } else if (type === 'Teachers') {
+                trace1 = { x: levels, y: [95218, 33447, 23283], name: 'Male', type: 'bar', marker: {color: '#0b3477'} };
+                trace2 = { x: levels, y: [67949, 22182, 9108], name: 'Female', type: 'bar', marker: {color: '#e06c46'} };
+                title = 'Teachers';
+            } else if (type === 'Schools') {
+                trace1 = { x: levels, y: [6409, 3836, 5137], name: 'Government', type: 'bar', marker: {color: '#28a745'} };
+                trace2 = { x: levels, y: [1253, 620, 1149], name: 'Private', type: 'bar', marker: {color: '#f2c94c'} };
+                title = 'Schools by Management';
+            }
+
+            Plotly.newPlot('chartStats', [trace1, trace2], { 
+                ...layoutConfig, title: title, barmode: 'stack', legend: {orientation:'h', y:-0.15} 
+            }, {displayModeBar: false, responsive: true});
+        }
+
+        // --- CHART 3: GENDER PARITY INDEX (GPI) ---
+        function renderGPI() {
+            Plotly.newPlot('chartGPI', [{
+                x: levels, y: [0.64, 0.57, 0.54],
+                type: 'scatter', mode: 'lines+markers+text',
+                text: ['0.64', '0.57', '0.54'], textposition: 'top center',
+                line: {color: '#e06c46', width: 3},
+                marker: {size: 10}
+            }], { 
+                ...layoutConfig, 
+                title: 'GPI by Level (1.0 = Parity)', 
+                yaxis: {range: [0, 1]},
+                margin: { t: 40, r: 20, b: 30, l: 40 }
+            }, {displayModeBar: false, responsive: true});
+        }
+
+        // --- CHART 4: STAFF RATIO ---
+        function renderStaffRatio() {
+            Plotly.newPlot('chartStaff', [{
+                x: ['Male', 'Female', 'Total'],
+                y: [20, 4, 14],
+                type: 'bar',
+                marker: { color: ['#0b3477', '#e06c46', '#28a745'] },
+                text: ['20%', '4%', '14%'], textposition: 'auto'
+            }], { 
+                ...layoutConfig, 
+                title: '% of Non-Teaching Staff',
+                yaxis: { title: 'Percentage' } 
+            }, {displayModeBar: false, responsive: true});
+        }
+
+        // --- INIT ---
+        window.onload = function() {
+            updateIndicators('GER', document.querySelector('#btn-group-ind .chart-btn'));
+            updateStats('Students', document.querySelector('#btn-group-stats .chart-btn:last-child'));
+            renderGPI();
+            renderStaffRatio();
+            setTimeout(() => map.invalidateSize(), 100);
+        };
+
+        window.onresize = function() {
+            Plotly.Plots.resize('chartInd'); Plotly.Plots.resize('chartStats');
+            Plotly.Plots.resize('chartGPI'); Plotly.Plots.resize('chartStaff');
+        };
+    </script>
+</body>
+</html>

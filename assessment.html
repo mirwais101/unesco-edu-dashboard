@@ -1,0 +1,461 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8" />
+    <title>AESSP MEL Dashboard</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+    <script src="https://cdn.plot.ly/plotly-2.26.0.min.js"></script>
+    <!-- Phosphor Icons -->
+    <script src="https://unpkg.com/@phosphor-icons/web"></script>
+
+    <style>
+        :root { 
+            --udise-blue: #0b3477; 
+            --bg-color: #f9f9f9;
+            --chart-bg: #fffbf3;
+            --btn-active: #0b3477;
+            --btn-inactive: #f0e6d2;
+            --text-dark: #333;
+            --card-orange: #e06c46;
+            --card-cream: #fbf7ed;
+        }
+        
+        body { margin: 0; font-family: "Segoe UI", Roboto, Helvetica, Arial, sans-serif; font-size: 13px; background: var(--bg-color); height: 100vh; overflow: hidden; }
+        
+        /* --- MAIN LAYOUT (65% Map / 35% Content) --- */
+        .app-container { 
+            display: grid; 
+            grid-template-columns: 65% 35%; 
+            height: 100vh; 
+            width: 100vw;
+        }
+
+        /* --- LEFT PANEL: MAP --- */
+        .map-sidebar { 
+            position: relative; 
+            height: 100%; 
+            border-right: 1px solid #ddd;
+            background: #eef2f5; 
+            padding: 20px; 
+            box-sizing: border-box;
+            display: flex;
+            flex-direction: column;
+        }
+
+        .map-frame-container {
+            flex-grow: 1;
+            position: relative;
+            border-radius: 16px;
+            border: 5px solid #fff; 
+            box-shadow: 0 10px 25px rgba(0,0,0,0.15); 
+            overflow: hidden; 
+            background: #fff;
+        }
+        
+        #map { height: 100%; width: 100%; z-index: 1; background: #cad2d3; }
+
+        /* MAIN INDICATOR SELECTOR (Map Only) */
+        .map-overlay-main {
+            position: absolute; top: 15px; right: 210px; z-index: 1000;
+            background: rgba(255,255,255,0.95); padding: 10px; border-radius: 8px;
+            box-shadow: 0 4px 12px rgba(0,0,0,0.15); width: 250px;
+        }
+        .map-overlay-main label { display: block; font-weight: 700; font-size: 11px; margin-bottom: 3px; color: var(--udise-blue); text-transform: uppercase;}
+        .map-overlay-main select { width: 100%; padding: 6px; border: 1px solid #ccc; border-radius: 4px; font-size: 12px; }
+
+        /* INTERNAL FILTER PANEL (Disaggregation) */
+        .map-overlay-right {
+            position: absolute; top: 15px; right: 15px; z-index: 1000;
+            background: rgba(255,255,255,0.95); padding: 12px; border-radius: 8px;
+            box-shadow: 0 4px 12px rgba(0,0,0,0.15); width: 180px; max-height: 85vh;
+            overflow-y: auto; border: 1px solid #e0e0e0;
+        }
+        .filter-section { margin-bottom: 12px; border-bottom: 1px solid #eee; padding-bottom: 8px; }
+        .filter-label { font-weight: 700; font-size: 11px; color: var(--udise-blue); margin-bottom: 6px; display: block; text-transform: uppercase; }
+        .checkbox-list { display: flex; flex-direction: column; gap: 4px; }
+        .checkbox-item { display: flex; align-items: center; gap: 6px; cursor: pointer; font-size: 11px; color: #444; }
+        .checkbox-item input { accent-color: var(--udise-blue); }
+        .close-map-btn { position: absolute; top: 15px; left: 15px; z-index: 1000; background: white; padding: 6px 12px; border-radius: 4px; box-shadow: 0 2px 5px rgba(0,0,0,0.1); font-weight: 600; cursor: pointer; border: 1px solid #ccc; font-size: 11px; }
+        
+        .map-legend-bottom { position: absolute; bottom: 20px; left: 20px; z-index: 1000; background: rgba(255,255,255,0.9); padding: 8px 15px; border-radius: 4px; display: flex; gap: 15px; font-size: 11px; box-shadow: 0 1px 4px rgba(0,0,0,0.2); }
+        .legend-item { display: flex; align-items: center; gap: 5px; }
+        .color-box { width: 15px; height: 15px; display: inline-block; border-radius: 3px; }
+
+        /* --- RIGHT PANEL: CONTENT --- */
+        .content-area { 
+            height: 100%; overflow-y: auto; padding: 20px 30px; 
+            box-sizing: border-box; background-color: #fff; position: relative;
+        }
+
+        .top-bar { display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px; }
+        .dashboard-title h1 { margin: 0; font-size: 20px; color: #000; font-weight: 700; }
+        .dashboard-title span { font-size: 12px; color: #666; font-weight: 400; }
+        
+        .global-filter select { padding: 5px 12px; border-radius: 15px; border: 1px solid #ccc; background: var(--udise-blue); color: white; font-weight: 600; cursor: pointer; font-size: 12px; }
+        .back-nav a { text-decoration: none; color: #666; font-size: 11px; font-weight: 600; padding: 6px 10px; background: #eee; border-radius: 4px;}
+
+        /* KPI Container */
+        .kpi-blue-container {
+            background-color: var(--udise-blue); border-radius: 12px; padding: 20px; color: white;
+            display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 10px; margin-bottom: 25px;
+            position: relative; overflow: hidden; box-shadow: 0 4px 10px rgba(11, 52, 119, 0.2);
+        }
+        .kpi-column { border-right: 1px solid rgba(255,255,255,0.2); padding-right: 8px; }
+        .kpi-column:last-child { border-right: none; }
+        .kpi-label { font-size: 11px; opacity: 0.8; margin-bottom: 2px; }
+        .kpi-big-value { font-size: 22px; font-weight: 700; margin-bottom: 5px; }
+        .kpi-sub-metrics { display: flex; flex-direction: column; gap: 4px; font-size: 11px; }
+        .sub-metric { display: flex; justify-content: space-between; border-bottom: 1px solid rgba(255,255,255,0.1); }
+
+        /* Chart Cards */
+        .charts-stack { display: flex; flex-direction: column; gap: 20px; padding-bottom: 40px; }
+        .chart-card {
+            background-color: var(--chart-bg); border-radius: 12px; padding: 15px;
+            box-shadow: 0 2px 6px rgba(0,0,0,0.05); display: flex; flex-direction: column; min-height: 350px; 
+        }
+        .chart-card h3 { margin: 0 0 10px 0; font-size: 15px; color: #000; font-weight: 700; border-left: 4px solid var(--udise-blue); padding-left: 8px; }
+
+        /* Scrollable Toggles */
+        .toggle-container { margin-bottom: 10px; overflow-x: auto; white-space: nowrap; padding-bottom: 5px; }
+        .toggle-group { display: inline-flex; gap: 6px; }
+        .chart-btn {
+            border: none; padding: 6px 12px; border-radius: 15px; font-size: 11px; font-weight: 600;
+            cursor: pointer; background-color: var(--btn-inactive); color: #555; transition: all 0.2s;
+        }
+        .chart-btn.active { background-color: var(--btn-active); color: white; }
+        .plot-container { flex-grow: 1; width: 100%; min-height: 250px; }
+
+        .card-orange { background-color: var(--card-orange); color: white; }
+        .card-cream { background-color: var(--card-cream); }
+
+        /* Scrollbar */
+        .content-area::-webkit-scrollbar, .toggle-container::-webkit-scrollbar { width: 6px; height: 4px; }
+        .content-area::-webkit-scrollbar-thumb, .toggle-container::-webkit-scrollbar-thumb { background: #ccc; border-radius: 3px; }
+
+    </style>
+</head>
+<body>
+
+    <div class="app-container">
+        
+        <!-- LEFT: MAP (65%) -->
+        <div class="map-sidebar">
+            <div class="map-frame-container">
+               <!-- <div class="close-map-btn">✕ Close Map</div> -->
+                
+               <!-- MAP INDICATOR SELECTOR (Only affects Map) -->
+                <div class="map-overlay-main">
+                    <label>Select MEL Indicator</label>
+                    <select id="indicatorSelect" onchange="updateMapVisuals()">
+                        <optgroup label="Strategic Goal 1: Access">
+                            <option value="1.1">1.1 # Learners Enrolled (Total)</option>
+                            <option value="1.2">1.2 # Completing Primary/Sec</option>
+                            <option value="1.1.1">1.1.1 Female Students (Sec)</option>
+                            <option value="1.1.2">1.1.2 Female Students (Higher)</option>
+                            <option value="1.2.1">1.2.1 Schools with Improved Facilities</option>
+                        </optgroup>
+                        <optgroup label="Prog Area 1.3: CBE & Literacy">
+                            <option value="1.3.1">1.3.1 Enrollment in CBE</option>
+                            <option value="1.3.2">1.3.2 Transition to Hub Schools</option>
+                            <option value="1.3.3">1.3.3 Literacy Learners Completed</option>
+                        </optgroup>
+                        <optgroup label="Prog Area 1.4: Skills">
+                            <option value="1.4.1">1.4.1 Vocational Training Students</option>
+                        </optgroup>
+                        <optgroup label="Strategic Goal 2: Quality">
+                            <option value="SG2.1">SG 2.1 Learning Proficiency (G3)</option>
+                        </optgroup>
+                        <optgroup label="Prog Area 2.1 & 2.2: Teachers">
+                            <option value="2.1.1">2.1.1 Students with Textbooks</option>
+                            <option value="2.1.2">2.1.2 Teachers with Guides</option>
+                            <option value="2.2.1">2.2.1 Teachers Trained</option>
+                            <option value="2.2.2">2.2.2 Teachers Formative Assess.</option>
+                        </optgroup>
+                        <optgroup label="Cross-Cutting">
+                            <option value="2.3.1">2.3.1 Schools with Active Shuras</option>
+                            <option value="3.1.1">3.1.1 Data Systems Established</option>
+                            <option value="3.2.1">3.2.1 Assessments Conducted</option>
+                        </optgroup>
+                    </select>
+                </div>
+
+                <!-- INTERNAL FILTER PANEL (Disaggregation) -->
+                <div class="map-overlay-right">
+                    <div class="filter-section">
+                        <span class="filter-label">Gender</span>
+                        <div class="checkbox-list">
+                            <label class="checkbox-item"><input type="checkbox" checked> Male</label>
+                            <label class="checkbox-item"><input type="checkbox" checked> Female</label>
+                        </div>
+                    </div>
+
+                    <div class="filter-section">
+                        <span class="filter-label">Marginalized Groups</span>
+                        <div class="checkbox-list">
+                            <label class="checkbox-item"><input type="checkbox"> Disability</label>
+                            <label class="checkbox-item"><input type="checkbox"> IDPs</label>
+                            <label class="checkbox-item"><input type="checkbox"> Returnees</label>
+                        </div>
+                    </div>
+                    <div class="filter-section">
+                        <span class="filter-label">Provinces</span>
+                        <div class="checkbox-list" style="max-height: 120px; overflow-y:auto;">
+                            <label class="checkbox-item"><input type="checkbox" class="prov-cb" checked onchange="updateMapVisuals()"> Kabul</label>
+                            <label class="checkbox-item"><input type="checkbox" class="prov-cb" checked onchange="updateMapVisuals()"> Herat</label>
+                            <label class="checkbox-item"><input type="checkbox" class="prov-cb" checked onchange="updateMapVisuals()"> Balkh</label>
+                            <label class="checkbox-item"><input type="checkbox" class="prov-cb" checked onchange="updateMapVisuals()"> Kandahar</label>
+                            <label class="checkbox-item"><input type="checkbox" class="prov-cb" checked onchange="updateMapVisuals()"> Nangarhar</label>
+                        </div>
+                    </div>
+                </div>
+                
+                <div id="map"></div>
+
+                <div class="map-legend-bottom">
+                    <div class="legend-item"><span class="color-box" style="background:#e06c46"></span> Low</div>
+                    <div class="legend-item"><span class="color-box" style="background:#fceea7"></span> Med</div>
+                    <div class="legend-item"><span class="color-box" style="background:#0b3477"></span> High</div>
+                </div>
+            </div>
+        </div>
+
+        <!-- RIGHT: CONTENT (35%) -->
+        <div class="content-area">
+            
+            <div class="top-bar">
+                <div class="back-nav"><a href="index.html">← Back to Sector Selection</a></div>
+                <div class="global-filter"><select><option>Year: 2024</option><option>Baseline: 2022</option></select></div>
+            </div>
+
+            <div class="dashboard-title">
+                <h1>AESSP MEL Indicators</h1>
+                <span><strong>Interactive Analysis</strong> | Goals 1, 2 & 3</span>
+            </div>
+            <br>
+
+            <!-- 1. KPI CARD -->
+            <div class="kpi-blue-container">
+                <div class="kpi-column">
+                    <div class="kpi-label">Learners Enrolled (1.1)</div>
+                    <div class="kpi-big-value">4.2M</div>
+                    <div class="kpi-sub-metrics">
+                        <div class="sub-metric"><span>Formal</span> <span>3.8M</span></div>
+                        <div class="sub-metric"><span>CBE</span> <span>0.4M</span></div>
+                    </div>
+                </div>
+                <div class="kpi-column">
+                    <div class="kpi-label">Teachers Trained (2.2)</div>
+                    <div class="kpi-big-value">12,500</div>
+                    <div class="kpi-sub-metrics">
+                        <div class="sub-metric"><span>F</span> <span>4.5k</span></div>
+                        <div class="sub-metric"><span>M</span> <span>8k</span></div>
+                    </div>
+                </div>
+                <div class="kpi-column">
+                    <div class="kpi-label">Proficiency G3 (SG2.1)</div>
+                    <div class="kpi-big-value">38%</div>
+                    <div class="kpi-sub-metrics">
+                        <div class="sub-metric"><span>Read</span> <span>42%</span></div>
+                        <div class="sub-metric"><span>Math</span> <span>34%</span></div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="charts-stack">
+                
+                <!-- CHART 1: ACCESS Indicators -->
+                <div class="chart-card">
+                    <h3>Access & Equity (Goal 1 Indicators)</h3>
+                    <div class="toggle-container">
+                        <div class="toggle-group" id="btn-group-1">
+                            <button class="chart-btn active" onclick="updateChart1('1.1', this)">1.1 Total Enrollment</button>
+                            <button class="chart-btn" onclick="updateChart1('1.1.1', this)">1.1.1 Female Sec.</button>
+                            <button class="chart-btn" onclick="updateChart1('1.1.2', this)">1.1.2 Female Higher</button>
+                            <button class="chart-btn" onclick="updateChart1('1.3.1', this)">1.3.1 CBE Enroll</button>
+                            <button class="chart-btn" onclick="updateChart1('1.4.1', this)">1.4.1 Vocational</button>
+                        </div>
+                    </div>
+                    <div id="chart1" class="plot-container"></div>
+                </div>
+
+                <!-- CHART 2: QUALITY Indicators -->
+                <div class="chart-card card-cream">
+                    <h3>Outcomes & Quality (Goal 2 Indicators)</h3>
+                    <div class="toggle-container">
+                        <div class="toggle-group" id="btn-group-2">
+                            <button class="chart-btn active" onclick="updateChart2('SG2.1', this)">SG2.1 Proficiency</button>
+                            <button class="chart-btn" onclick="updateChart2('1.2', this)">1.2 Completion Rate</button>
+                            <button class="chart-btn" onclick="updateChart2('1.3.2', this)">1.3.2 Transition</button>
+                            <button class="chart-btn" onclick="updateChart2('1.3.3', this)">1.3.3 Literacy</button>
+                        </div>
+                    </div>
+                    <div id="chart2" class="plot-container"></div>
+                </div>
+
+                <!-- CHART 3: INPUTS (Teachers/Resources) -->
+                <div class="chart-card">
+                    <h3>Inputs: Teachers & Materials</h3>
+                    <div class="toggle-container">
+                        <div class="toggle-group" id="btn-group-3">
+                            <button class="chart-btn active" onclick="updateChart3('2.2.1', this)">2.2.1 Teachers Trained</button>
+                            <button class="chart-btn" onclick="updateChart3('2.2.2', this)">2.2.2 Formative Assess</button>
+                            <button class="chart-btn" onclick="updateChart3('2.1.1', this)">2.1.1 Textbooks</button>
+                            <button class="chart-btn" onclick="updateChart3('2.1.2', this)">2.1.2 Guides</button>
+                        </div>
+                    </div>
+                    <div id="chart3" class="plot-container"></div>
+                </div>
+
+                <!-- CHART 4: ENVIRONMENT (Systems/Community) -->
+                <div class="chart-card card-orange">
+                    <h3 style="color:white; border-left-color: white;">Enabling Environment</h3>
+                    <div class="toggle-container">
+                        <div class="toggle-group" id="btn-group-4">
+                            <button class="chart-btn active" onclick="updateChart4('1.2.1', this)">1.2.1 Infrastructure</button>
+                            <button class="chart-btn" onclick="updateChart4('2.3.1', this)">2.3.1 Shuras</button>
+                            <button class="chart-btn" onclick="updateChart4('3.1.1', this)">3.1.1 Systems</button>
+                            <button class="chart-btn" onclick="updateChart4('3.2.1', this)">3.2.1 Assessments</button>
+                        </div>
+                    </div>
+                    <div id="chart4" class="plot-container"></div>
+                </div>
+
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // --- MAP CONFIGURATION ---
+        let geoJsonLayer;
+        const map = L.map('map', {zoomControl: false}).setView([33.9391, 67.7100], 6);
+        L.tileLayer('https://{s}.basemaps.cartocdn.com/light_nolabels/{z}/{x}/{y}{r}.png').addTo(map);
+        const provincesGeoJSON = { "type": "FeatureCollection", "features": [ 
+            {"type": "Feature", "properties": { "name": "Kabul" }, "geometry": { "type": "Polygon", "coordinates": [[[69.0,34.4],[69.4,34.4],[69.4,34.7],[69.0,34.7],[69.0,34.4]]] }},
+            {"type": "Feature", "properties": { "name": "Herat" }, "geometry": { "type": "Polygon", "coordinates": [[[62.0,34.0],[62.5,34.0],[62.5,34.5],[62.0,34.5],[62.0,34.0]]] }},
+            {"type": "Feature", "properties": { "name": "Balkh" }, "geometry": { "type": "Polygon", "coordinates": [[[66.8,36.5],[67.3,36.5],[67.3,37.0],[66.8,37.0],[66.8,36.5]]] }},
+            {"type": "Feature", "properties": { "name": "Kandahar" }, "geometry": { "type": "Polygon", "coordinates": [[[65.5,31.4],[66.0,31.4],[66.0,31.9],[65.5,31.9],[65.5,31.4]]] }}
+        ]};
+        
+        function updateMapVisuals() {
+            // Mock visual change for prototype
+            if(!geoJsonLayer) return;
+            const color = Math.random() > 0.5 ? '#0b3477' : '#e06c46';
+            geoJsonLayer.eachLayer(layer => layer.setStyle({ fillColor: color, fillOpacity: 0.6 }));
+        }
+        geoJsonLayer = L.geoJSON(provincesGeoJSON, { style: { fillColor: '#0b3477', weight: 1, opacity: 1, color: '#fff', fillOpacity: 0.6 } }).addTo(map);
+
+        // --- PLOT CONFIG ---
+        const layoutConfig = {
+            paper_bgcolor: 'rgba(0,0,0,0)', plot_bgcolor: 'rgba(0,0,0,0)',
+            margin: { t: 30, r: 10, b: 40, l: 50 }, font: { family: "Segoe UI", size: 11 }
+        };
+
+        // --- CHART 1: ACCESS ---
+        function updateChart1(ind, btn) {
+            document.querySelectorAll('#btn-group-1 .chart-btn').forEach(b => b.classList.remove('active'));
+            btn.classList.add('active');
+            
+            let data, title;
+            if (ind === '1.1') { 
+                 data = [{ x: ['Primary', 'Secondary'], y: [55, 48], name: 'Male %', type: 'bar', marker: {color: '#0b3477'} },
+                         { x: ['Primary', 'Secondary'], y: [45, 52], name: 'Female %', type: 'bar', marker: {color: '#e06c46'} }];
+                 title = 'Enrollment Parity (1.1)';
+            } else if (ind === '1.1.1') {
+                 data = [{ x: ['Urban', 'Rural'], y: [400000, 150000], type: 'bar', marker: {color: '#ec4899'} }];
+                 title = 'Female Secondary Students (1.1.1)';
+            } else if (ind === '1.1.2') {
+                 data = [{ x: ['Public', 'Private'], y: [30000, 15000], type: 'bar', marker: {color: '#5c2d91'} }];
+                 title = 'Female Higher Ed Students (1.1.2)';
+            } else if (ind === '1.3.1') {
+                 data = [{ values: [60, 40], labels: ['Male', 'Female'], type: 'pie', marker: {colors:['#0b3477','#e06c46']} }];
+                 title = 'CBE Enrollment (1.3.1)';
+            } else { 
+                 data = [{ x: ['Agri', 'Tech', 'Health'], y: [500, 800, 300], type: 'bar', marker: {color: '#aadd76'} }];
+                 title = 'Vocational Training (1.4.1)';
+            }
+            Plotly.newPlot('chart1', data, { ...layoutConfig, title: title, barmode: 'group' }, {displayModeBar: false});
+        }
+
+        // --- CHART 2: QUALITY ---
+        function updateChart2(ind, btn) {
+            document.querySelectorAll('#btn-group-2 .chart-btn').forEach(b => b.classList.remove('active'));
+            btn.classList.add('active');
+            
+            let data, title;
+            if (ind === 'SG2.1') {
+                data = [{ x: ['Reading', 'Math'], y: [42, 38], type: 'bar', marker: {color: '#0b3477'} }];
+                title = 'Proficiency Grade 3 (SG 2.1)';
+            } else if (ind === '1.2') {
+                data = [{ x: ['Pri', 'Sec'], y: [76, 55], type: 'bar', marker: {color: '#aadd76'} }];
+                title = 'Completion Rate % (1.2)';
+            } else if (ind === '1.3.2') {
+                data = [{ x: ['Boys', 'Girls'], y: [80, 75], type: 'bar', marker: {color: '#e06c46'} }];
+                title = '% Transition to Hub (1.3.2)';
+            } else {
+                data = [{ x: ['L1', 'L2', 'L3'], y: [5000, 3000, 2000], type: 'bar', marker: {color: '#662d4e'} }];
+                title = 'Literacy Grads (1.3.3)';
+            }
+            Plotly.newPlot('chart2', data, { ...layoutConfig, title: title }, {displayModeBar: false});
+        }
+
+        // --- CHART 3: INPUTS ---
+        function updateChart3(ind, btn) {
+            document.querySelectorAll('#btn-group-3 .chart-btn').forEach(b => b.classList.remove('active'));
+            btn.classList.add('active');
+            
+            let data, title;
+            if (ind === '2.2.1') {
+                data = [{ values: [8000, 4500], labels: ['Pedagogy', 'PSS/SEL'], type: 'pie' }];
+                title = 'Teachers Trained (2.2.1)';
+            } else if (ind === '2.2.2') {
+                data = [{ x: ['Trained', 'Not Trained'], y: [60, 40], type: 'bar', marker:{color:'#0b3477'} }];
+                title = 'Formative Assessment (2.2.2)';
+            } else if (ind === '2.1.1') {
+                data = [{ x: ['Math', 'Sci', 'Lang'], y: [85, 70, 90], type: 'bar', marker:{color:'#aadd76'} }];
+                title = '% Students with Textbooks (2.1.1)';
+            } else {
+                data = [{ x: ['Primary', 'Sec'], y: [60, 75], type: 'bar', marker:{color:'#e06c46'} }];
+                title = '% Teachers with Guides (2.1.2)';
+            }
+            Plotly.newPlot('chart3', data, { ...layoutConfig, title: title }, {displayModeBar: false});
+        }
+
+        // --- CHART 4: ENVIRONMENT ---
+        function updateChart4(ind, btn) {
+            document.querySelectorAll('#btn-group-4 .chart-btn').forEach(b => b.classList.remove('active'));
+            btn.classList.add('active');
+            
+            let data, title;
+            if (ind === '1.2.1') {
+                data = [{ x: ['WASH', 'Classrooms', 'Boundary'], y: [120, 80, 50], type: 'bar' }];
+                title = 'Facilities Improved (1.2.1)';
+            } else if (ind === '2.3.1') {
+                data = [{ values: [65, 35], labels: ['Active Shura', 'Inactive'], type: 'pie', marker:{colors:['green','gray']} }];
+                title = 'School Shuras (2.3.1)';
+            } else if (ind === '3.1.1') {
+                data = [{ x: ['EMIS', 'Dashboard'], y: [100, 30], type: 'bar', marker:{color:'white'} }];
+                title = 'Systems Established (3.1.1)';
+            } else {
+                data = [{ x: ['EGRA', 'EGMA', 'National'], y: [1, 1, 1], type: 'bar', marker:{color:'white'} }];
+                title = 'Assessments Done (3.2.1)';
+            }
+            Plotly.newPlot('chart4', data, { ...layoutConfig, title: title, plot_bgcolor:'transparent', paper_bgcolor:'transparent', font:{color:'white'} }, {displayModeBar: false});
+        }
+
+        window.onload = function() {
+            updateChart1('1.1', document.querySelector('#btn-group-1 .chart-btn'));
+            updateChart2('SG2.1', document.querySelector('#btn-group-2 .chart-btn'));
+            updateChart3('2.2.1', document.querySelector('#btn-group-3 .chart-btn'));
+            updateChart4('1.2.1', document.querySelector('#btn-group-4 .chart-btn'));
+            setTimeout(() => map.invalidateSize(), 100);
+        };
+        
+        window.onresize = function() {
+            Plotly.Plots.resize('chart1'); Plotly.Plots.resize('chart2'); 
+            Plotly.Plots.resize('chart3'); Plotly.Plots.resize('chart4');
+        };
+    </script>
+</body>
+</html>

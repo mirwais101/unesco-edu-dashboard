@@ -1,0 +1,346 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8" />
+    <title>Integrated Education Dashboard - UNESCO Afghanistan</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <!-- Added Plotly for the landing page charts -->
+    <script src="https://cdn.plot.ly/plotly-2.26.0.min.js"></script>
+    <style>
+        :root { --primary-blue: #0078d4; --secondary-blue: #005a9e; --background-color: #f4f7fa; --panel-background: #ffffff; --text-color: #333; --subtle-text: #667085; --border-color: #e2e8f0; }
+        body { margin: 0; background-color: var(--background-color); color: var(--text-color); font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; font-size: 14px; }
+        
+        .landing-container { max-width: 1400px; margin: 0 auto; padding: 15px 20px; }
+        
+        /* --- HEADER SECTION --- */
+        .header-container {
+            margin-bottom: 20px;
+            border-bottom: 1px solid #e0e0e0;
+            padding-bottom: 10px;
+            position: relative;
+        }
+
+        .header-top-row {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            position: relative;
+            margin-bottom: 5px;
+            height: 40px;
+        }
+        
+        .landing-header-title { 
+            font-size: 26px; 
+            color: var(--primary-blue); 
+            margin: 0;
+            font-weight: 700;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+        }
+
+        .header-badge-container {
+            position: absolute;
+            right: 0;
+            top: 50%;
+            transform: translateY(-50%);
+        }
+
+        .data-year-badge {
+            background-color: #e0f2fe;
+            color: #0078d4;
+            padding: 5px 12px;
+            border-radius: 20px;
+            font-weight: 700;
+            font-size: 12px;
+            border: 1px solid #bae6fd;
+        }
+        
+        .landing-description { 
+            text-align: center; 
+            font-size: 15px; 
+            color: var(--subtle-text); 
+            max-width: 850px; 
+            margin: 0 auto; 
+            line-height: 1.4; 
+            font-weight: 500;
+        }
+        
+        /* Section Dividers */
+        .section-label { font-size: 15px; font-weight: 600; color: #444; margin: 30px 0 4px 0; border-left: 4px solid var(--primary-blue); padding-left: 10px; }
+        .section-guide { margin: 0 0 10px 14px; color: var(--subtle-text); font-size: 12px; }
+        
+        /* --- 1. SECTOR KPI CARDS --- */
+        .sector-kpi-grid { 
+            display: grid; 
+            grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); 
+            gap: 12px; 
+            margin-bottom: 10px; 
+        }
+        
+        .sector-card {
+            background-color: var(--panel-background);
+            border: 1px solid var(--border-color);
+            border-radius: 8px;
+            padding: 12px;
+            box-shadow: 0 1px 2px rgba(0,0,0,0.05);
+            border-top: 3px solid var(--primary-blue);
+        }
+
+        .sector-card h3 {
+            margin: 0 0 8px 0;
+            font-size: 14px;
+            color: var(--primary-blue);
+            border-bottom: 1px solid #eee;
+            padding-bottom: 4px;
+        }
+
+        .metrics-container {
+            display: grid;
+            grid-template-columns: 1fr 1fr 1fr;
+            gap: 4px;
+            text-align: center;
+        }
+
+        .metric-item { display: flex; flex-direction: column; }
+        .metric-label { font-size: 9px; color: var(--subtle-text); text-transform: uppercase; margin-bottom: 2px; }
+        .metric-value { font-size: 15px; font-weight: 700; color: #333; }
+
+        .sector-card:nth-child(1) { border-top-color: #0078d4; } 
+        .sector-card:nth-child(2) { border-top-color: #00bfa5; } 
+        .sector-card:nth-child(3) { border-top-color: #5c2d91; } 
+        .sector-card:nth-child(4) { border-top-color: #d97706; } 
+
+        
+        /* --- 2. CHART CARDS --- */
+        .overview-grid { 
+            display: grid; 
+            grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); 
+            gap: 12px; 
+            margin-bottom: 10px; 
+        }
+        .chart-card { 
+            background: var(--panel-background); 
+            border: 1px solid var(--border-color); 
+            border-radius: 8px; 
+            padding: 10px; 
+            box-shadow: 0 1px 3px rgba(0,0,0,0.05); 
+            height: 215px; 
+            display: flex;
+            flex-direction: column;
+        }
+        .chart-card h3 { margin: 0 0 5px 0; font-size: 13px; color: #333; text-align: center; font-weight: 600;}
+        .chart-container { flex-grow: 1; width: 100%; min-height: 0; }
+
+
+        /* --- 3. NAVIGATION CARDS --- */
+        .navigation-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 12px; padding-bottom: 30px;}
+        
+        .nav-card { 
+            display: flex; flex-direction: column; text-decoration: none; color: inherit; 
+            background: var(--panel-background); border: 1px solid var(--border-color); 
+            border-radius: 8px; padding: 12px; transition: all 0.2s ease-in-out; 
+            height: 100%; box-sizing: border-box; position: relative;
+        }
+        .nav-card:hover { transform: translateY(-3px); box-shadow: 0 6px 12px rgba(0,0,0,0.08); border-color: var(--primary-blue); }
+        
+        .nav-card h3 { margin: 0 0 4px 0; font-size: 15px; color: var(--primary-blue); }
+        .nav-card p { margin: 0; color: var(--subtle-text); line-height: 1.3; font-size: 11px; flex-grow: 1; }
+        .tag { display: inline-block; background: #e0f2fe; color: #0284c7; padding: 2px 6px; border-radius: 10px; font-size: 9px; margin-bottom: 6px; width: fit-content; font-weight: 600;}
+        
+        .nav-cta { 
+            margin-top: 8px; padding-top: 8px; border-top: 1px solid #f0f0f0; 
+            color: var(--primary-blue); font-weight: 600; font-size: 11px; 
+            display: flex; align-items: center; 
+        }
+        .nav-cta span { margin-left: 6px; transition: margin-left 0.2s; }
+        .nav-card:hover .nav-cta span { margin-left: 10px; }
+    </style>
+</head>
+<body>
+    <div class="landing-container">
+        
+        <!-- Header Section -->
+        <div class="header-container">
+            <div class="header-top-row">
+                <div class="header-spacer"></div>
+                <h1 class="landing-header-title">Afghanistan Integrated Education Dashboard</h1>
+                <div class="header-badge-container">
+                    <span class="data-year-badge">Reporting Year: 2023</span>
+                </div>
+            </div>
+            <p class="landing-description">
+                A centralized platform integrating data from MoE, MoHE, TVET-A, NSIA, UNESCO, and key partners to support holistic monitoring of the national education system
+            </p>
+        </div>
+
+        <!-- 1. Detailed Sector Breakdown (Real 2023 Data) -->
+        <div class="sector-kpi-grid">
+            <!-- General Education -->
+            <div class="sector-card">
+                <h3>General Education (MoE)</h3>
+                <div class="metrics-container">
+                    <div class="metric-item"><span class="metric-label">Students</span><span class="metric-value">10.94M</span></div>
+                    <div class="metric-item"><span class="metric-label">Schools</span><span class="metric-value">18,404</span></div>
+                    <div class="metric-item"><span class="metric-label">Teachers</span><span class="metric-value">251,187</span></div>
+                </div>
+            </div>
+            <!-- Islamic Education -->
+            <div class="sector-card">
+                <h3>Islamic Education</h3>
+                <div class="metrics-container">
+                    <div class="metric-item"><span class="metric-label">Students</span><span class="metric-value">344,503</span></div>
+                    <div class="metric-item"><span class="metric-label">Madrasas</span><span class="metric-value">17,832</span></div>
+                    <div class="metric-item"><span class="metric-label">Teachers</span><span class="metric-value">7,626</span></div>
+                </div>
+            </div>
+            <!-- Higher Education -->
+            <div class="sector-card">
+                <h3>Tertiary Education (MoHE)</h3>
+                <div class="metrics-container">
+                    <div class="metric-item"><span class="metric-label">Students</span><span class="metric-value">272,751</span></div>
+                    <div class="metric-item"><span class="metric-label">Universities</span><span class="metric-value">161</span></div>
+                    <div class="metric-item"><span class="metric-label">Faculty</span><span class="metric-value">13,266</span></div>
+                </div>
+            </div>
+            <!-- TVET -->
+            <div class="sector-card">
+                <h3>TVET Authority</h3>
+                <div class="metrics-container">
+                    <div class="metric-item"><span class="metric-label">Students</span><span class="metric-value">52,155</span></div>
+                    <div class="metric-item"><span class="metric-label">Centers</span><span class="metric-value">382</span></div>
+                    <div class="metric-item"><span class="metric-label">Trainers</span><span class="metric-value">2,878</span></div>
+                </div>
+            </div>
+        </div>
+
+        <!-- 2. System-Wide Overview -->
+        <div class="section-label">National Education Sector Overview (Total)</div>
+        <p class="section-guide">Comparative analysis of Students, Teachers, and Institutions across all education types.</p>
+        
+        <div class="overview-grid">
+            <div class="chart-card"><h3>Total Students (Gender)</h3><div id="chart-students" class="chart-container"></div></div>
+            <div class="chart-card"><h3>Total Teachers (Gender)</h3><div id="chart-teachers" class="chart-container"></div></div>
+            <div class="chart-card"><h3>Total Institutions</h3><div id="chart-institutions" class="chart-container"></div></div>
+        </div>
+
+        <!-- 3. AESSP SPECIFIC CHARTS -->
+        <div class="section-label">AESSP / MEL Project Progress</div>
+        <p class="section-guide">Specific monitoring of UNESCO AESSP interventions and targets.</p>
+
+        <div class="overview-grid">
+            <!-- Chart D: AESSP Beneficiaries -->
+            <div class="chart-card">
+                <h3>AESSP: Beneficiaries Reached vs Target</h3>
+                <div id="chart-aessp-beneficiaries" class="chart-container"></div>
+            </div>
+            <!-- Chart E: Activity Status -->
+            <div class="chart-card">
+                <h3>AESSP: Activity Implementation Status</h3>
+                <div id="chart-aessp-status" class="chart-container"></div>
+            </div>
+            <!-- Chart F: Focus Areas -->
+            <div class="chart-card">
+                <h3>AESSP: Support by Programmatic Area</h3>
+                <div id="chart-aessp-areas" class="chart-container"></div>
+            </div>
+        </div>
+
+        <!-- 4. Sector Navigation -->
+        <div class="section-label">Access Specific Dashboards</div>
+        <p class="section-guide">Select a card below to open the detailed interactive dashboard for that specific education type.</p>
+        
+        <div class="navigation-grid">
+            <a href="moe.html" class="nav-card">
+                <span class="tag">General Education</span>
+                <h3>Ministry of Education (MoE)</h3>
+                <p>Public and private school data (Grades 1-12), teacher statistics, and enrollment figures breakdown.</p>
+                <div class="nav-cta">View Dashboard <span>&rarr;</span></div>
+            </a>
+            <a href="mohe.html" class="nav-card">
+                <span class="tag">Higher Education</span>
+                <h3>Tertiary Education (MoHE)</h3>
+                <p>University statistics, public vs. private institutions, student demographics, and faculty data.</p>
+                <div class="nav-cta">View Dashboard <span>&rarr;</span></div>
+            </a>
+            <a href="tvet.html" class="nav-card">
+                <span class="tag">Vocational Training</span>
+                <h3>TVET Authority</h3>
+                <p>Technical and vocational institutes, trade skills certification, and labor market linkage data.</p>
+                <div class="nav-cta">View Dashboard <span>&rarr;</span></div>
+            </a>
+            <a href="assessment.html" class="nav-card">
+                <span class="tag">Quality & Impact</span>
+                <h3>AESSP MEL Plan Indicators</h3>
+                <p>Results from EGRA/EGMA, national exams, and learning outcome proficiency levels.</p>
+                <div class="nav-cta">View Dashboard <span>&rarr;</span></div>
+            </a>
+        </div>
+
+    </div>
+
+    <!-- Script to Render the Overview Charts -->
+    <script>
+        function formatVal(val) {
+            if (val >= 1000000) return (val / 1000000).toFixed(1) + 'M';
+            if (val >= 1000) return (val / 1000).toFixed(1) + 'k';
+            return val;
+        }
+
+        const commonLayout = {
+            paper_bgcolor: 'rgba(0,0,0,0)', 
+            plot_bgcolor: 'rgba(0,0,0,0)',
+            margin: { t: 10, r: 10, b: 20, l: 35 },
+            font: { family: "Segoe UI, sans-serif", size: 9, color: '#333' },
+            legend: { orientation: 'h', y: -0.15, font: {size: 8} }
+        };
+
+        const sectors = ['MoE', 'Islamic', 'MoHE', 'TVET'];
+        
+        // --- NATIONAL OVERVIEW ---
+        const stMale = [6469966, 253323, 271507, 51438];
+        const stFemale = [4472922, 91180, 1244, 717];
+        Plotly.newPlot('chart-students', [
+            { x: sectors, y: stMale, name: 'Male', type: 'bar', marker: {color: '#0078d4'}, text: stMale.map(formatVal), textposition: 'auto' },
+            { x: sectors, y: stFemale, name: 'Female', type: 'bar', marker: {color: '#e06c46'}, text: stFemale.map(formatVal), textposition: 'auto' }
+        ], { ...commonLayout, barmode: 'group' }, {displayModeBar: false});
+
+        const tMale = [151947, 6961, 12355, 2379];
+        const tFemale = [99240, 665, 911, 499];
+        Plotly.newPlot('chart-teachers', [
+            { x: sectors, y: tMale, name: 'Male', type: 'bar', marker: {color: '#0078d4'}, text: tMale.map(formatVal), textposition: 'auto' },
+            { x: sectors, y: tFemale, name: 'Female', type: 'bar', marker: {color: '#e06c46'}, text: tFemale.map(formatVal), textposition: 'auto' }
+        ], { ...commonLayout, barmode: 'group' }, {displayModeBar: false});
+
+        const institutions = [18404, 17832, 161, 382]; 
+        Plotly.newPlot('chart-institutions', [{
+            x: sectors, y: institutions, type: 'bar', marker: { color: ['#0078d4', '#00bfa5', '#5c2d91', '#d97706'] }, text: institutions.map(formatVal), textposition: 'auto'
+        }], { ...commonLayout, showlegend: false }, {displayModeBar: false});
+
+        // --- AESSP MEL CHARTS ---
+        
+        // Chart 1: AESSP Beneficiaries
+        Plotly.newPlot('chart-aessp-beneficiaries', [
+            { x: ['Learners', 'Teachers', 'Officials'], y: [500000, 12000, 1500], name: 'Target', type: 'bar', marker: {color: '#ccc'} },
+            { x: ['Learners', 'Teachers', 'Officials'], y: [420000, 10500, 1200], name: 'Reached', type: 'bar', marker: {color: '#28a745'} }
+        ], { ...commonLayout, barmode: 'overlay' }, {displayModeBar: false});
+
+        // Chart 2: Activity Status (Donut)
+        Plotly.newPlot('chart-aessp-status', [{
+            values: [45, 30, 25], labels: ['Completed', 'Ongoing', 'Planned'], type: 'pie', hole: 0.5,
+            marker: { colors: ['#28a745', '#ffc107', '#e0e0e0'] }, textinfo: 'percent'
+        }], { ...commonLayout, showlegend: true }, {displayModeBar: false});
+
+        // Chart 3: Focus Areas
+        Plotly.newPlot('chart-aessp-areas', [{
+            x: ['Access', 'Quality', 'Systems'], y: [40, 35, 25], type: 'bar',
+            marker: {color: ['#0078d4', '#5c2d91', '#d97706']}, text: ['40%', '35%', '25%'], textposition: 'auto'
+        }], { ...commonLayout, showlegend: false }, {displayModeBar: false});
+
+        // Resize
+        window.onresize = function() {
+            Plotly.Plots.resize('chart-students'); Plotly.Plots.resize('chart-teachers'); Plotly.Plots.resize('chart-institutions');
+            Plotly.Plots.resize('chart-aessp-beneficiaries'); Plotly.Plots.resize('chart-aessp-status'); Plotly.Plots.resize('chart-aessp-areas');
+        };
+    </script>
+</body>
+</html>
